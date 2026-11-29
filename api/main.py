@@ -13,7 +13,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from holly import data
-from holly import budget, portfolio_check, radar, stock_check
+from holly import budget, outlook, portfolio_check, radar, stock_check
 from holly.access import AccessError, RateLimiter, check_limits, check_passcode
 from holly.ai_advisor import ask_gemini_json, generate_ai_summary
 from holly.config import get_secret
@@ -255,6 +255,27 @@ def radar_api(request: Request, body: dict = Body(...)):
         except Exception as e:
             raise AccessError(502, f"證交所資料暫時抓不到，請稍後再試。({str(e)[:100]})")
         return _clean({"status": "ok", **result})
+    except AccessError as e:
+        return JSONResponse({"detail": e.message}, status_code=e.status)
+
+
+OUTLOOK_PER_CLIENT = RateLimiter(limit=30)
+
+
+@app.post("/api/outlook")
+def outlook_api(request: Request, body: dict = Body(...)):
+    """年度展望（券商報告整理）：要密碼。內容不在公開倉庫裡，見 holly/outlook.py。"""
+    client = _client(request)
+    try:
+        check_passcode(body.get("passcode"), client)
+        wait = OUTLOOK_PER_CLIENT.hit(client)
+        if wait:
+            raise AccessError(429, f"每小時最多 {OUTLOOK_PER_CLIENT.limit} 次，請 {wait} 分鐘後再試。")
+        doc = outlook.load_outlook()
+        if doc is None:
+            raise AccessError(404, "這台主機沒有展望資料（本機放 data/private/outlook_2027.json，雲端設 OUTLOOK_JSON）。")
+        dataset, _ = cache.get()
+        return _clean({"status": "ok", **outlook.build_outlook(doc, dataset.latest)})
     except AccessError as e:
         return JSONResponse({"detail": e.message}, status_code=e.status)
 

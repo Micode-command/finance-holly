@@ -121,3 +121,24 @@ def test_market_download_retries_then_reports(monkeypatch):
     monkeypatch.setattr(d.yf, "download", lambda *a, **k: pd.DataFrame())
     monkeypatch.setattr(d, "YF_TICKERS", {"TAIEX": "^TWII"})
     assert d.fetch_market(1).empty and "TAIEX" in d.MARKET_ERRORS
+
+
+def test_outlook_needs_passcode_and_reads_private_data(client, monkeypatch):
+    import json
+    monkeypatch.setenv("APP_PASSCODE", "1234")
+    monkeypatch.setenv("OUTLOOK_JSON", json.dumps({"expires": "2999-01-01", "events": [],
+        "thresholds": [{"card": "VIX", "value": 20, "direction": "below", "label": "20"}]}))
+    assert client.post("/api/outlook", json={"passcode": "0000"}, headers={"x-client-ip": "9.9.9.1"}).status_code == 401
+    r = client.post("/api/outlook", json={"passcode": "1234"}, headers={"x-client-ip": "9.9.9.2"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["warning"] is None and body["thresholds"][0]["status"] != "目前沒有數據"
+
+
+def test_outlook_without_data_says_where_to_put_it(client, monkeypatch):
+    from holly import outlook
+    monkeypatch.setenv("APP_PASSCODE", "1234")
+    monkeypatch.setenv("OUTLOOK_JSON", "")
+    monkeypatch.setattr(outlook, "LOCAL_FILE", outlook.LOCAL_FILE.with_name("不存在.json"))
+    r = client.post("/api/outlook", json={"passcode": "1234"}, headers={"x-client-ip": "9.9.9.3"})
+    assert r.status_code == 404 and "OUTLOOK_JSON" in r.json()["detail"]

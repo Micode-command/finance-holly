@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import type { StockBrief, StockCheck } from "@/lib/types";
+import OutlookTool from "./OutlookTool";
 import PortfolioCheckTool from "./PortfolioCheckTool";
 import RadarTool from "./RadarTool";
 import { type Access, buttonCls, inputCls, postTool } from "./shared";
@@ -86,6 +87,7 @@ const TABS = [
   { id: "stock", label: "🔍 個股健檢" },
   { id: "portfolio", label: "💼 我的配置健檢" },
   { id: "radar", label: "📡 潛力股雷達" },
+  { id: "outlook", label: "🗺️ 年度展望" },
 ] as const;
 
 /** 互動工具：放在首頁 header 下方，需要密碼才能使用 (避免 AI 額度被濫用) */
@@ -139,6 +141,7 @@ export default function ToolsPanel() {
         {tab === "stock" && <StockCheckTool key={autoCheck?.n ?? 0} access={access} autoQuery={autoCheck?.code} />}
         {tab === "portfolio" && <PortfolioCheckTool access={access} />}
         {tab === "radar" && <RadarTool access={access} onCheck={checkFromRadar} />}
+        {tab === "outlook" && <OutlookTool access={access} />}
       </div>
     </section>
   );

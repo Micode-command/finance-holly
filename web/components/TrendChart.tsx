@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
+
+import { useOutlookRefs } from "@/lib/outlook";
 import {
   Area,
   CartesianGrid,
@@ -50,6 +52,8 @@ function DateTick(props: { x?: number; y?: number; payload?: { value: number }; 
 export default function TrendChart({ card }: { card: Card }) {
   const { range: globalRange } = useRange();
   const range = globalRange === "auto" ? card.defaultRange : globalRange;
+  // 解鎖「年度展望」後，報告的判讀門檻也畫上來 (沒解鎖時是空陣列)
+  const outlookRefs = useOutlookRefs(card.id);
 
   const { points, ticks, domain, refLines, sparse } = useMemo(() => {
     const all: Point[] = (card.series ?? []).map(([d, v, ma]) => ({ t: Date.parse(d), v, ma: ma ?? null }));
@@ -63,14 +67,14 @@ export default function TrendChart({ card }: { card: Card }) {
     let hi = Math.max(...vals);
     const span = hi - lo || Math.abs(hi) * 0.1 || 1;
     // 門檻線離數據不遠才畫進來，太遠會把走勢壓扁
-    const refs = card.refLines.filter((r) => r.value >= lo - span * 0.6 && r.value <= hi + span * 0.6);
+    const refs: { value: number; label: string; outlook?: boolean }[] = [...card.refLines, ...outlookRefs].filter((r) => r.value >= lo - span * 0.6 && r.value <= hi + span * 0.6);
     for (const r of refs) {
       lo = Math.min(lo, r.value);
       hi = Math.max(hi, r.value);
     }
     const ticks = niceTicks(lo, hi);
     return { points: pts, ticks, domain: [ticks[0], ticks.at(-1)!] as [number, number], refLines: refs, sparse: pts.length < 40 };
-  }, [card.series, card.refLines, range]);
+  }, [card.series, card.refLines, outlookRefs, range]);
 
   if (points.length < 2) return <div className="h-36 text-sm text-muted">數據不足</div>;
 
@@ -130,12 +134,12 @@ export default function TrendChart({ card }: { card: Card }) {
           />
           {refLines.map((r) => (
             <ReferenceLine
-              key={r.value}
+              key={`${r.value}-${r.label}`}
               y={r.value}
-              stroke="var(--serious)"
-              strokeOpacity={0.55}
-              strokeDasharray="4 3"
-              label={{ value: formatValue(card, r.value, { compact: true }), position: "insideBottomLeft", fill: "var(--serious)", fontSize: 10 }}
+              stroke={r.outlook ? "var(--accent)" : "var(--serious)"}
+              strokeOpacity={r.outlook ? 0.8 : 0.55}
+              strokeDasharray={r.outlook ? "2 4" : "4 3"}
+              label={{ value: `${r.outlook ? "展望 " : ""}${formatValue(card, r.value, { compact: true })}`, position: r.outlook ? "insideTop" : "insideBottomLeft", fill: r.outlook ? "var(--accent)" : "var(--serious)", fontSize: 10 }}
             />
           ))}
           <Area dataKey="v" type="linear" stroke="none" fill={`url(#fill-${card.id})`} isAnimationActive={false} />
