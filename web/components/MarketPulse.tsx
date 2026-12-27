@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 
-import type { MarketStatus, NewsItem, OpenForecast } from "@/lib/types";
+import type { LiveRecord, MarketStatus, NewsItem, OpenForecast } from "@/lib/types";
 
 const REFRESH_MS = 5 * 60 * 1000;
 // 分頁開著不動超過 2 小時就停止自動更新：免費主機每月只有 750 小時，
 // 一直有請求進來會讓前後端都無法休眠，很快把時數用完
 const MAX_AUTO_REFRESHES = 24;
+const MIN_RECORD_DAYS = 20;   // 實際紀錄不到這個天數，命中率還不穩
 
 const STATE_STYLE: Record<MarketStatus["state"], { dot: string; icon: string; pulse?: boolean }> = {
   open: { dot: "bg-good", icon: "🟢", pulse: true },
@@ -25,7 +26,7 @@ const fmtDay = (iso: string) => {
   return `${d.getMonth() + 1}/${d.getDate()} (${"日一二三四五六"[d.getDay()]})`;
 };
 
-function Forecast({ f, status, news }: { f: OpenForecast; status: MarketStatus; news: NewsItem[] }) {
+function Forecast({ f, status, news, record }: { f: OpenForecast; status: MarketStatus; news: NewsItem[]; record: LiveRecord | null }) {
   if (!f.model) {
     return <p className="text-sm text-ink-2">🕒 {f.message}</p>;
   }
@@ -62,8 +63,13 @@ function Forecast({ f, status, news }: { f: OpenForecast; status: MarketStatus; 
 
       <div className="space-y-2 text-xs text-ink-2">
         <p>
-          依據：<span className="text-ink">{f.modelLabel}</span>。2022 年後回測：開盤方向猜對 <b className="text-ink">{f.hitRate}%</b>，八成的日子誤差在
+          依據：<span className="text-ink">{f.modelLabel}</span>。2022 年後回測：開盤方向猜對 <b className="text-ink">{f.hitRate}%</b>。最近的誤差，八成在
           ±{f.band}% 內。
+        </p>
+        <p>
+          {record
+            ? <>{record.from.slice(0, 7)} 後的 {record.days} 天對過答案：方向猜對 <b className="text-ink">{record.hitRate}%</b>，落在區間內 {record.inBand}%。{record.days < MIN_RECORD_DAYS && "天數還少，先別當真。"}</>
+            : "還沒有對過答案的紀錄。"}
         </p>
         <p className="text-muted">只預估「開盤」；開盤後還會受盤中消息影響，若用它判斷整天漲跌，方向大約 75% 準。</p>
         {news.length > 0 && (
@@ -85,7 +91,7 @@ function Forecast({ f, status, news }: { f: OpenForecast; status: MarketStatus; 
 
 /** 台股現在的開休市狀態；休市 / 收盤後顯示下次開盤的預估。每 5 分鐘自動更新。 */
 export default function MarketPulse({ news }: { news: NewsItem[] }) {
-  const [data, setData] = useState<{ status: MarketStatus; forecast: OpenForecast | null } | null>(null);
+  const [data, setData] = useState<{ status: MarketStatus; forecast: OpenForecast | null; liveRecord: LiveRecord | null } | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string>("");
   const [paused, setPaused] = useState(false);
   const [round, setRound] = useState(0);   // 使用者按「恢復更新」時 +1，重新啟動自動更新
@@ -120,7 +126,7 @@ export default function MarketPulse({ news }: { news: NewsItem[] }) {
   }, [round]);
 
   if (!data) return <div className="glass h-14 animate-pulse rounded-2xl" aria-label="讀取台股開盤狀態" />;
-  const { status, forecast } = data;
+  const { status, forecast, liveRecord } = data;
   const s = STATE_STYLE[status.state];
 
   return (
@@ -149,7 +155,7 @@ export default function MarketPulse({ news }: { news: NewsItem[] }) {
       </div>
       {forecast && (
         <div className="mt-4 border-t border-hairline pt-4">
-          <Forecast f={forecast} status={status} news={news} />
+          <Forecast f={forecast} status={status} news={news} record={liveRecord} />
         </div>
       )}
     </section>

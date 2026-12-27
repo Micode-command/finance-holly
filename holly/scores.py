@@ -11,6 +11,7 @@
 """
 from dataclasses import dataclass, field
 
+import numpy as np
 import pandas as pd
 
 WINDOW = 756        # 百分位的回看期：約 3 年交易日
@@ -137,27 +138,52 @@ def historical_odds(score, price):
             "baseUpProb": round(float((fwd.dropna() > 0).mean()) * 100)}
 
 
-# 未來 3 個月的推估：分數有「往長期平均回歸」的傾向。用歷史資料估每個天期的回歸係數，
-# 區間取殘差 68% 分位數 × 1.6 (2022~2026 樣本外驗證：實際誤差約為訓練期的 1.5~1.7 倍)。
-# 驗證：63 天後的預測誤差，回歸法比「假設維持不變」小 (機會 13.9 vs 16.6 分、風險 15.9 vs 17.3 分)。
+# 未來 3 個月的推估：分數有「往長期平均回歸」的傾向，用歷史資料估每個天期的回歸係數。
+# 範圍用「過去 2 年、當時真的猜過又已經有結果」的誤差取 68% 分位數，所以畫面寫 68% 就要接近 68%。
+# 2026-12 回測 (挑選期到 2024-11)：11 種推估法中，現行的平均回歸在 63 天的誤差最小，所以中線沒有換；
+# 範圍以前乘 1.6 倍，63 天實際蓋住約 85%，改成這個做法後挑選期約 65~69%。
 PROJECTION_STEPS = (5, 10, 21, 42, 63)
-BAND_INFLATION = 1.6
+MIN_TRAIN = 400           # 至少這麼多天的分數才推估
+BAND_WINDOW, BAND_MIN = 504, 120
+BAND_LEVEL = 0.68
+
+
+def walk_forward(score, h):
+    """每一天只用當天以前的資料，推估 h 個交易日後的分數。回傳跟 score 同長度的 Series。"""
+    v = score.to_numpy(float)
+    n = len(v)
+    out = np.full(n, np.nan)
+    if n <= h:
+        return pd.Series(out, score.index)
+    mu = np.cumsum(v) / np.arange(1, n + 1)
+    x, y = v[:-h], v[h:]                       # 第 j 對要到第 j+h 天才知道結果
+    sx, sy, sxy, sxx = (np.cumsum(a) for a in (x, y, x * y, x * x))
+    k = np.arange(1, n - h + 1)
+    m = mu[h:]
+    cov = sxy - m * (sx + sy) + k * m * m
+    var = sxx - 2 * m * sx + k * m * m
+    phi = np.divide(cov, var, out=np.zeros_like(cov), where=var > 1e-9)
+    out[h:] = m + phi * (v[h:] - m)
+    out[:MIN_TRAIN] = np.nan
+    return pd.Series(out, score.index)
+
+
+def walk_forward_band(score, mid, h):
+    """每一天當時已經知道結果的推估誤差，取 68% 分位數當範圍的一半。"""
+    known = (score - mid.shift(h)).abs()       # 今天才揭曉的，是 h 天前那次推估的誤差
+    return known.rolling(BAND_WINDOW, min_periods=BAND_MIN).quantile(BAND_LEVEL)
 
 
 def project(score, steps=PROJECTION_STEPS):
-    """回傳 [[交易日數, 中位推估, 下緣, 上緣], ...]，起點是今天。"""
+    """回傳 [[交易日數, 中位推估, 下緣, 上緣], ...]，起點是今天。資料不夠算範圍時回傳 []。"""
     s = score.dropna()
-    if len(s) < 400:
+    if len(s) < MIN_TRAIN + max(steps) + BAND_MIN:
         return []
-    mu, now = float(s.mean()), float(s.iloc[-1])
+    now = float(s.iloc[-1])
     out = [[0, round(now, 1), round(now, 1), round(now, 1)]]
     for h in steps:
-        x = (s - mu).iloc[:-h]
-        y = (s - mu).shift(-h).dropna()
-        x = x.loc[y.index]
-        phi = float((x * y).sum() / (x * x).sum())
-        band = float((y - phi * x).abs().quantile(0.68)) * BAND_INFLATION
-        mid = mu + phi * (now - mu)
+        mids = walk_forward(s, h)
+        mid, band = float(mids.iloc[-1]), float(walk_forward_band(s, mids, h).iloc[-1])
         out.append([h, round(mid, 1), round(max(0.0, mid - band), 1), round(min(100.0, mid + band), 1)])
     return out
 

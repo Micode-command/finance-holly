@@ -8,7 +8,7 @@
 """
 import json
 import time as _time
-from datetime import date
+from datetime import date, datetime, timedelta
 
 import pandas as pd
 import requests
@@ -65,6 +65,33 @@ def fetch_taifex():
     return parse_taifex(_taifex_quotes("1"), _taifex_quotes("0"))
 
 
+def finmind_nights(df):
+    """FinMind 台指期日表 → {基準收盤日: 夜盤}。夜盤記在「下一個交易日」名下，這裡換回它接續的那個收盤日。"""
+    if df.empty:
+        return {}
+    df = df[df["contract_date"].astype(str).str.fullmatch(r"\d{6}") & (df["volume"] > 0)]
+    night, regular = df[df["trading_session"] == "after_market"], sorted(set(df.loc[df["trading_session"] == "position", "date"]))
+    out = {}
+    for day, rows in night.groupby("date"):
+        base = max((d for d in regular if d < day), default=None)
+        if base:
+            q = rows.sort_values("volume").iloc[-1]                          # 成交量最大的就是近月
+            out[base] = {"last": float(q["close"]), "pct": float(q["spread_per"]), "date": base.replace("-", ""), "time": None}
+    return out
+
+
+def parse_finmind_night(df):
+    """最近一場夜盤"""
+    nights = finmind_nights(df)
+    return nights[max(nights)] if nights else None
+
+
+def fetch_finmind_night():
+    from .taiwan import _finmind
+    start = (datetime.now() - timedelta(days=14)).strftime("%Y-%m-%d")
+    return parse_finmind_night(_finmind("TaiwanFuturesDaily", start, data_id="TX"))
+
+
 def fetch_us_daily():
     import yfinance as yf
     out = {}
@@ -78,8 +105,11 @@ def fetch_us_daily():
 
 
 def live_inputs():
-    """即時數據：期交所 2 分鐘、美股 5 分鐘快取。"""
-    return _cached("taifex", fetch_taifex, 120), _cached("us", fetch_us_daily, 300)
+    """即時數據：期交所 2 分鐘、美股 5 分鐘快取。期交所抓不到時，夜盤改用 FinMind 的收盤資料 (15 分鐘快取)。"""
+    taifex = _cached("taifex", fetch_taifex, 120)
+    if not (taifex or {}).get("night"):
+        taifex = {"day": None, "spot": None, **(taifex or {}), "night": _cached("finmind_night", fetch_finmind_night, 900)}
+    return taifex, _cached("us", fetch_us_daily, 300)
 
 
 # ---------- 計算 (純函式，可離線測試) ----------
@@ -107,17 +137,25 @@ def detect_suspension(status, taifex, now):
             "detail": "交易時間內期交所沒有今天的成交，可能是颱風假等臨時休市"}
 
 
-def reconcile_last_session(status, taifex):
-    """日曆說某天有交易，但期交所最後一筆現貨成交更早 → 那天其實臨時休市 (例如颱風假)，以實際成交日為準。"""
-    spot = (taifex or {}).get("spot")
-    if status["state"] == "open" or not spot or not spot.get("date"):
+def reconcile_last_session(status, taifex, closes=None):
+    """日曆說某天有交易，但實際最後一筆成交更早 → 那天其實休市 (颱風假，或證交所已把清單換成明年)，以實際成交日為準。
+
+    優先看期交所現貨；沒有時看台股收盤價 closes {date: 收盤}。當天的收盤價可能還沒更新，所以只用來檢查今天以前的日子。
+    """
+    if status["state"] == "open":
         return status
-    actual = date(int(spot["date"][:4]), int(spot["date"][4:6]), int(spot["date"][6:]))
+    spot = (taifex or {}).get("spot")
     expected = date.fromisoformat(status["lastClosedDay"])
+    if spot and spot.get("date"):
+        actual = date(int(spot["date"][:4]), int(spot["date"][4:6]), int(spot["date"][6:]))
+    elif closes and expected < date.fromisoformat(status["now"][:10]):
+        actual = max(closes)
+    else:
+        return status
     if actual >= expected:
         return status
     return {**status, "lastClosedDay": actual.isoformat(),
-            "note": f"{expected.month}/{expected.day} 臨時休市 (例如颱風假)，以 {actual.month}/{actual.day} 收盤為基準"}
+            "note": f"{expected.month}/{expected.day} 休市，以 {actual.month}/{actual.day} 收盤為基準"}
 
 
 def opening_forecast(status, taiex_closes, taifex, us):

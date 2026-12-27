@@ -7,3 +7,6 @@ research/out/
 
 # 2027 展望等私人資料：只在本機，雲端用環境變數 OUTLOOK_JSON（倉庫是公開的）
 data/private/
+
+# 驗證截圖
+證據/

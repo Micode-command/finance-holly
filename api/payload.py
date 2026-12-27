@@ -4,6 +4,7 @@ from dataclasses import asdict
 
 import pandas as pd
 
+from holly.accuracy import scorecard
 from holly.catalog import CARD_TERMS, SECTIONS
 from holly.commentary import macro_commentary
 from holly.indicators import cycle_pr, growth_pr
@@ -124,6 +125,7 @@ def dashboard_payload(dataset, news_items=()):
         "news": market_moving_news(list(news_items)),
         "macro": macro_commentary(dataset),
         "scores": asdict(scores) if scores else None,
+        "accuracy": scorecard(df),
         "bottomFishing": None if bf is None else {
             "values": {k: _num(v) for k, v in bf.values.items()},
             "oilOk": bool(bf.oil_ok), "cpiOk": bool(bf.cpi_ok), "longRatesOk": bool(bf.long_rates_ok),

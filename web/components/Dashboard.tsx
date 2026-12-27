@@ -1,4 +1,5 @@
 import { getDashboard } from "@/lib/api";
+import AccuracyPanel from "./AccuracyPanel";
 import AiPanel from "./AiPanel";
 import BottomFishing from "./BottomFishing";
 import Footer from "./Footer";
@@ -9,6 +10,7 @@ import MetricCard from "./MetricCard";
 import { RangeProvider, RangeToggle } from "./RangeContext";
 import SectionNav from "./SectionNav";
 import ToolsPanel from "./tools/ToolsPanel";
+import Watchlist from "./Watchlist";
 import ClearRetry from "./ClearRetry";
 
 /** 抓後端數據並組裝整頁 (Server Component，外層用 <Suspense> 包住) */
@@ -16,9 +18,11 @@ export default async function Dashboard() {
   const data = await getDashboard();
   const navItems = [
     { id: "tools", label: "互動工具" },
+    ...(data.accuracy ? [{ id: "accuracy", label: "可信度" }] : []),
     { id: "ai", label: "AI 解析" },
     { id: "scores", label: "雙分數" },
     { id: "signals", label: "買點信號" },
+    { id: "watchlist", label: "觀察名單" },
     ...data.sections.map((s, i) => ({ id: `sec-${i}`, label: s.nav })),
     { id: "glossary", label: "名詞辭典" },
   ];
@@ -45,6 +49,11 @@ export default async function Dashboard() {
           </p>
         )}
 
+        {data.accuracy && data.scores && (
+          <div id="accuracy" className="scroll-mt-20">
+            <AccuracyPanel accuracy={data.accuracy} today={data.scores.opportunity} />
+          </div>
+        )}
         <div id="ai" className="scroll-mt-20">
           <AiPanel enabled={data.aiEnabled} />
         </div>
@@ -53,6 +62,9 @@ export default async function Dashboard() {
         </div>
         <div id="signals" className="scroll-mt-20">
           <BottomFishing bf={data.bottomFishing} />
+        </div>
+        <div id="watchlist" className="scroll-mt-20">
+          <Watchlist />
         </div>
 
         <div className="flex justify-end sm:hidden">

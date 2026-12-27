@@ -142,3 +142,18 @@ def test_outlook_without_data_says_where_to_put_it(client, monkeypatch):
     monkeypatch.setattr(outlook, "LOCAL_FILE", outlook.LOCAL_FILE.with_name("不存在.json"))
     r = client.post("/api/outlook", json={"passcode": "1234"}, headers={"x-client-ip": "9.9.9.3"})
     assert r.status_code == 404 and "OUTLOOK_JSON" in r.json()["detail"]
+
+
+def test_accuracy_payload(client):
+    a = client.get("/api/dashboard").json()["accuracy"]
+    assert len(a["market"]["groups"]) == 3 and {g["level"] for g in a["guide"]} <= {"use", "skip"}
+    assert a["factors"]["opportunity"] and a["factors"]["risk"]
+
+
+def test_watchlist_reports_failures(client, monkeypatch):
+    from holly import watchlist
+    stock = {"ticker": "NVDA", "name": "輝達", "quarter": None, "nextEarnings": None, "news": [], "failed": ["財報", "新聞"]}
+    monkeypatch.setattr(watchlist, "_cache", {"at": 0.0, "ttl": 0, "data": None})
+    monkeypatch.setattr(watchlist, "fetch_one", lambda t: stock)
+    body = client.get("/api/watchlist").json()
+    assert body["stocks"][0]["failed"] == ["財報", "新聞"]

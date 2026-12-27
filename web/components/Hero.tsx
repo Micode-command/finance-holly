@@ -202,7 +202,7 @@ export default function Hero({ data }: { data: Dashboard }) {
             </div>
           </div>
           <div className="min-w-0 lg:col-span-7">
-            {data.scores && <RiskMap scores={data.scores} stance={v.stance} />}
+            {data.scores && <RiskMap scores={data.scores} stance={v.stance} accuracy={data.accuracy} />}
           </div>
         </section>
 

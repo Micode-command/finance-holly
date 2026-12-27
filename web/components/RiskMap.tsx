@@ -1,4 +1,4 @@
-import type { MarketScores, Stance } from "@/lib/types";
+import type { Accuracy, MarketScores, Stance } from "@/lib/types";
 
 // 與 holly/verdict.py 的門檻一致：機會 ≥55 加碼、<35 減碼；風險 ≥65 = 動盪
 const OPP_ADD = 55, OPP_TRIM = 35, RISK_STORM = 65;
@@ -30,7 +30,7 @@ const ZONES = [
 const STANCE_COLOR: Record<Stance, string> = { offensive: "var(--up)", neutral: "var(--flat)", defensive: "var(--down)" };
 
 /** 機會 × 風險 地圖：近 30 個交易日的軌跡 + 未來 3 個月的推估範圍 */
-export default function RiskMap({ scores, stance }: { scores: MarketScores; stance: Stance }) {
+export default function RiskMap({ scores, stance, accuracy }: { scores: MarketScores; stance: Stance; accuracy: Accuracy | null }) {
   const h = scores.history.slice(-TRAIL_DAYS);
   if (h.length < 2) return null;
   const pts = h.map(([, o, r]) => [x(r), y(o)] as const);
@@ -97,7 +97,8 @@ export default function RiskMap({ scores, stance }: { scores: MarketScores; stan
       </svg>
       <figcaption className="mt-2 text-xs leading-relaxed text-muted">
         白線是最近 30 個交易日每天的位置 (越舊越淡)，看得出最近往哪個方向移動；藍色虛線是未來 3 個月的推估路徑，虛線圈是 68% 可能範圍。
-        推估依歷史上分數「往平均拉回」的速度計算，不知道未來新聞，僅供參考。三個區域的高度一樣，代表「加碼 / 維持 / 減碼」三種判斷，不代表分數的比例。
+        推估依歷史上分數「往平均拉回」的速度計算，不知道未來新聞。
+        {accuracy && <>過去 3 個月後真正落在圈內的比例：機會 {accuracy.paths.opportunity.coverage}%、風險 {accuracy.paths.risk.coverage}%。</>}三個區域的高度一樣，代表「加碼 / 維持 / 減碼」三種判斷，不代表分數的比例。
       </figcaption>
     </figure>
   );

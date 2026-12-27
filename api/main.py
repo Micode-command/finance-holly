@@ -13,7 +13,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from holly import data
-from holly import budget, outlook, portfolio_check, radar, stock_check
+from holly import budget, opening_log, outlook, portfolio_check, radar, stock_check, watchlist
 from holly.access import AccessError, RateLimiter, check_limits, check_passcode
 from holly.ai_advisor import ask_gemini_json, generate_ai_summary
 from holly.config import get_secret
@@ -128,14 +128,22 @@ def market():
     now = datetime.now(TPE)
     status = market_status(now, fetch_holidays())
     taifex, us = live_inputs()
-    status = reconcile_last_session(detect_suspension(status, taifex, now), taifex)
+    status = detect_suspension(status, taifex, now)
+    record = opening_log.read_log()
     forecast = None
     if status["state"] != "open":
         dataset, _ = cache.get()
         closes = dataset.release_points("TAIEX") if "TAIEX" in dataset.df.columns else None
         taiex = {d.date(): float(v) for d, v in closes.tail(10).items()} if closes is not None else {}
-        forecast = opening_forecast(status, taiex, taifex, us)
-    return {"status": status, "forecast": forecast}
+        status = reconcile_last_session(status, taifex, taiex)
+        forecast = opening_log.calibrate(opening_forecast(status, taiex, taifex, us), record)
+    return {"status": status, "forecast": forecast, "liveRecord": opening_log.summary(record)}
+
+
+@app.get("/api/watchlist")
+def watchlist_api():
+    """觀察名單的財報與新聞：全站共用，6 小時抓一次。"""
+    return _clean(watchlist.watchlist())
 
 
 # ---------- 互動工具 (需要密碼) ----------

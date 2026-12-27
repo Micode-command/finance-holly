@@ -93,7 +93,7 @@ def test_unscheduled_closure_uses_actual_last_session():
     taifex = {"spot": {"date": "20261022", "last": 46041.43, "pct": -1.81},
               "night": {"date": "20261022", "last": 45654.0, "pct": -1.25, "time": "045959"}}
     fixed = reconcile_last_session(status, taifex)
-    assert fixed["lastClosedDay"] == "2026-10-22" and "10/23 臨時休市" in fixed["note"]
+    assert fixed["lastClosedDay"] == "2026-10-22" and "10/23 休市" in fixed["note"]
     us = {"ewt": _us([date(2026, 10, 21), date(2026, 10, 22), date(2026, 10, 23)], [100.0, 99.0, 100.0]),
           "sox": _us([date(2026, 10, 21), date(2026, 10, 22), date(2026, 10, 23)], [100.0, 99.0, 100.0])}
     f = opening_forecast(fixed, {}, taifex, us)

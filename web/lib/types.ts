@@ -107,6 +107,35 @@ export interface MarketScores {
   projection?: { opportunity: [number, number, number, number][]; risk: [number, number, number, number][] }; // [交易日數, 中, 低, 高]
 }
 
+export interface PathAccuracy { model: number; stay: number; mean: number; coverage: number; weeks: number; independent: number }
+
+export interface FactorHealth { key: string; label: string; full: number; recent: number; state: "works" | "weak" | "reversed" }
+
+/** holly/accuracy.py 的 scorecard() */
+export interface Accuracy {
+  market: {
+    model: number; mean: number; upRate: number; from: string; weeks: number; independent: number;
+    groups: { label: string; weeks: number; upRate: number | null; avgReturn: number | null }[];
+  };
+  paths: Record<"opportunity" | "risk", PathAccuracy>;
+  shortPaths: Record<"opportunity" | "risk", PathAccuracy>;
+  factors: Record<"opportunity" | "risk", FactorHealth[]>;
+  guide: { level: "use" | "skip"; title: string; text: string }[];
+}
+
+/** holly/opening_log.py 的 summary() */
+export interface LiveRecord { days: number; from: string; hitRate: number; inBand: number }
+
+/** holly/watchlist.py */
+export interface WatchStock {
+  ticker: string;
+  name: string;
+  quarter: { quarterEnd: string; revenueYoY: number | null; grossMargin: number | null; grossMarginYearAgo: number | null } | null;
+  nextEarnings: string | null;
+  news: { title: string; link: string; published: string }[];
+  failed: string[];
+}
+
 export interface BottomFishing {
   values: Record<"Brent" | "CPI_YoY" | "DGS10" | "DGS30" | "DGS2" | "IORB", number>;
   oilOk: boolean;
@@ -128,6 +157,7 @@ export interface Dashboard {
   news: NewsItem[];
   macro: MacroNote[];
   scores: MarketScores | null;
+  accuracy: Accuracy | null;
   bottomFishing: BottomFishing | null;
   sections: Section[];
 }
