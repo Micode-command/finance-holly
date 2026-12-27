@@ -97,18 +97,20 @@ tests/                 後端離線測試 (模擬數據，不需網路與金鑰)
 
 ## 每月維護
 
-經濟部外銷訂單網站會擋海外 IP，雲端抓不到時會用 `data/export_orders.csv` 備份檔。
-每月 20 日後在台灣的電腦執行一次並 push：
+`scripts/monthly.py` 每月自動跑一次：回測報告、更新下面的備份資料，並只把資料檔推上 GitHub。
+電腦 1 日沒開機的話，下次登入會補跑；失敗時每天 09:30 再試。
+
+- `data/export_orders.csv`：外銷訂單。經濟部網站擋海外 IP，雲端只能用這份
+- `data/radar_*.csv.gz`：雷達的近 3 年本益比與近 15 個月營收。缺月時雲端會自己補抓，補不到就不列名單
+
+手動更新：
 
 ```bash
-.venv/bin/python scripts/update_export_orders.py && git commit -am "更新外銷訂單" && git push
+.venv/bin/python scripts/update_export_orders.py
+.venv/bin/python scripts/update_radar_history.py      # 約 3 分鐘
 ```
 
-潛力股雷達需要近 3 年月底本益比與近 15 個月營收的快照 (`data/radar_*.csv.gz`)，每月更新一次即可 (約 5 分鐘)：
-
-```bash
-.venv/bin/python scripts/update_radar_history.py && git add data && git commit -m "更新雷達快照" && git push
-```
+任何來源太久沒更新，首頁會自動提醒 (`holly/freshness.py`)。
 
 ## 測試
 

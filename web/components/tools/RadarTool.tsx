@@ -161,7 +161,7 @@ export default function RadarTool({ access, onCheck }: { access: Access; onCheck
 
           <div>
             <p className="text-sm font-semibold">🎯 候選股 ({result.stocks.length} 檔，與新聞趨勢直接相關的排前面)</p>
-            {result.stocks.length === 0 ? (
+            {result.stocks.length === 0 && result.error ? null : result.stocks.length === 0 ? (
               <p className="mt-2 text-sm text-ink-2">今天沒有股票同時符合三個條件。</p>
             ) : (
               <div className="mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-3">

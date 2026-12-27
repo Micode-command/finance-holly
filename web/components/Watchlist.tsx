@@ -38,7 +38,7 @@ function Stock({ s }: { s: WatchStock }) {
             <span className="ml-2 font-mono text-xs text-muted">{day(n.published)}</span>
           </li>
         ))}
-        {s.news.length === 0 && <li className="text-ink-2">{s.failed.includes("新聞") ? "新聞暫時抓不到。" : "最近 7 天沒有新聞。"}</li>}
+        {s.news.length === 0 && <li className="text-ink-2">{s.failed.includes("新聞") ? "新聞暫時抓不到。" : "最近 7 天沒有標題提到這家公司的新聞。"}</li>}
       </ul>
     </li>
   );

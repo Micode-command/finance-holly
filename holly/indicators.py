@@ -47,6 +47,12 @@ class Dataset:
                 days.update(idx[pos[pos < len(idx)]])
         return s[s.index.isin(days)] if days else s
 
+    def taiex_days(self):
+        """只含台股真的有開盤的日子。算漲跌幅時不能用填補過的表，休市日會變成「漲跌 0」。"""
+        if self.raw is None or "TAIEX" not in self.raw.columns:
+            return self.df
+        return self.raw[["TAIEX"]].dropna()
+
     def latest(self, column, default=None):
         if column not in self.df.columns:
             return default
@@ -61,15 +67,37 @@ def build_dataset(raw):
     2. 只做 ffill (不 bfill，避免用未來數據回填過去)
     3. 只保留美股交易日，讓 5/20/200 日視窗都是真的交易日數
     """
+    if "SPY" in raw.columns:
+        raw = raw.loc[:raw["SPY"].last_valid_index()]   # 表格只到最後一個美股交易日，日期也要對應同一天的數值
     obs_dates = {c: raw[c].last_valid_index() for c in raw.columns}
     missing_fred = [c for c in FRED_SERIES if c not in raw.columns]
     missing_tw = [c for c in TW_COLUMNS if c not in raw.columns]
 
-    df = raw.ffill()
+    df = raw.copy()
+    if "Unemployment_Rate" in raw.columns:
+        df["Sahm_Indicator"] = _sahm(raw["Unemployment_Rate"])
+    df = df.ffill()
     if "SPY" in raw.columns:
         df = df[raw["SPY"].notna()]
     df = add_indicators(df.copy())
     return Dataset(df=df, raw=raw, obs_dates=obs_dates, missing_fred=missing_fred, missing_tw=missing_tw)
+
+
+def value_ago(points, days, tolerance=16):
+    """公布點中，最接近「最後一次公布的 N 天前」的那個值。
+
+    月資料的間隔是 28~31 天，用 asof 往前找會差一個月；從今天往回算則會漏掉公布落後，所以從最後公布日找最接近的。
+    """
+    target = points.index[-1] - pd.Timedelta(days=days)
+    gaps = abs(points.index - target)
+    i = int(gaps.argmin())
+    return float(points.iloc[i]) if gaps[i] <= pd.Timedelta(days=tolerance) else None
+
+
+def _sahm(unemployment):
+    """薩姆規則：失業率 3 個月均值 − 前 12 個月裡最低的 3 個月均值 (用月資料算，不含當月)"""
+    ma3 = unemployment.dropna().rolling(3).mean()
+    return ma3 - ma3.shift(1).rolling(12).min()
 
 
 def _has(df, *cols):
@@ -121,11 +149,6 @@ def add_indicators(df):
     # 巴菲特指標 = 企業股權市值 (百萬美元 → 十億) / GDP (十億美元)
     if _has(df, "Corp_Equities", "US_GDP"):
         df["Buffett"] = df["Corp_Equities"] / 1000 / df["US_GDP"] * 100
-
-    # 薩姆規則：失業率 3 個月均值 - 過去 12 個月的最低 3 個月均值
-    if _has(df, "Unemployment_Rate"):
-        u3_ma3 = df["Unemployment_Rate"].rolling(window=63).mean()
-        df["Sahm_Indicator"] = u3_ma3 - u3_ma3.rolling(window=252).min()
 
     return df
 

@@ -23,6 +23,7 @@ DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 PE_SNAPSHOT = DATA_DIR / "radar_pe.csv.gz"         # 每月底本益比 (近 3 年)
 REV_SNAPSHOT = DATA_DIR / "radar_rev.csv.gz"       # 每月營收 (近 15 個月)
 HEADERS = {"User-Agent": "Mozilla/5.0"}
+MOPS_REVENUE = "https://mopsov.twse.com.tw/nas/t21/sii/t21sc03_{roc}_{month}_0.html"
 OPENAPI = "https://openapi.twse.com.tw/v1"
 
 BACKTEST = {"period": "2021~2026", "upProb": 57, "baseUpProb": 46, "beatMedian": 62, "avgReturn": 8.5,
@@ -84,6 +85,28 @@ def parse_current(day_rows, pe_rows, rev_rows):
 
 
 # ---------- 選股 (純函式) ----------
+
+def missing_months(rev_hist, latest_month):
+    """營收歷史和最新月份之間缺的月份。缺月時「近 3 個月」會跳著算，創新高與加速都會錯。"""
+    have = rev_hist[0].index
+    return [m for m in pd.date_range(latest_month - pd.DateOffset(months=14), latest_month, freq="MS")[:-1] if m not in have]
+
+
+def fill_months(rev_hist, months, fetch):
+    """把缺的月份補進歷史表；抓不到的月份維持缺少。"""
+    rev, rev_ly = rev_hist
+    for m in months:
+        try:
+            t = fetch(m.year, m.month)
+        except Exception as e:
+            print(f"⚠️ 雷達補營收失敗 [{m:%Y-%m}]: {e}")
+            continue
+        if len(t):
+            t = t.set_index("code")
+            rev = pd.concat([rev, t["rev"].rename(m).to_frame().T])
+            rev_ly = pd.concat([rev_ly, t["rev_ly"].rename(m).to_frame().T])
+    return rev.sort_index(), rev_ly.sort_index()
+
 
 def screen(cur, pe_hist, rev_hist, latest_month, latest_rev):
     """cur：今日表 (index=code)；pe_hist：月底 × 股票 本益比；rev_hist：營收月份 × 股票 (rev, rev_ly 兩張表)。"""
@@ -184,7 +207,10 @@ TECH_TOP = 12                   # 前 12 檔另外抓日 K 算技術面 (每 6 �
 
 
 def build_radar(cur, pe_hist, rev_hist, latest_month, latest_rev, headlines, api_key, ask, price_fetch=None):
+    gaps = missing_months(rev_hist, latest_month)
     passed, funnel, month = screen(cur, pe_hist, rev_hist, latest_month, latest_rev)
+    if gaps:                                                    # 缺月時算出來的名單是錯的，寧可不列
+        passed, funnel = passed.iloc[:0], {**funnel, "revHigh": 0, "accel": 0, "passed": 0}
     techs = {}
     for code in passed.index[:TECH_TOP] if price_fetch else []:
         try:
@@ -194,6 +220,8 @@ def build_radar(cur, pe_hist, rev_hist, latest_month, latest_rev, headlines, api
     result = {"generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "funnel": funnel,
               "revenueMonth": f"{month.year}/{month.month}", "priceDate": str(cur["date"].iloc[0]) if "date" in cur else None,
               "backtest": BACKTEST, "themes": [], "model": None}
+    if gaps:
+        result["error"] = f"營收歷史缺少 {'、'.join(f'{m.year}/{m.month}' for m in gaps)}，無法判斷創新高與加速，這次先不選股。"
     ai = {}
     if api_key and len(passed):
         try:
@@ -239,6 +267,13 @@ def load_snapshots():
     return pe, (rv.pivot(index="month", columns="code", values="rev"), rv.pivot(index="month", columns="code", values="rev_ly"))
 
 
+def fetch_month_revenue(year, month):
+    r = requests.get(MOPS_REVENUE.format(roc=year - 1911, month=month), headers=HEADERS, timeout=30)
+    r.raise_for_status()
+    r.encoding = "big5"
+    return parse_mops(r.text)
+
+
 def fetch_current():
     get = lambda path: requests.get(f"{OPENAPI}/{path}", headers=HEADERS, timeout=60).json()
     return parse_current(get("exchangeReport/STOCK_DAY_ALL"), get("exchangeReport/BWIBBU_ALL"), get("opendata/t187ap05_L"))
@@ -260,6 +295,8 @@ def radar(headlines, api_key, ask, force=False):
         return {**_cache["result"], "cached": True}
     cur, month, latest = fetch_current()
     pe_hist, rev_hist = load_snapshots()
+    if gaps := missing_months(rev_hist, month):
+        rev_hist = fill_months(rev_hist, gaps[-3:], fetch_month_revenue)
     result = build_radar(cur, pe_hist, rev_hist, month, latest, headlines, api_key, ask, price_fetch=fetch_price)
     if not result.get("error"):
         _cache.update(at=_time.time(), result=result)

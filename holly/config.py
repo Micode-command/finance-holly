@@ -51,8 +51,8 @@ NEWS_FEEDS = [
     ("https://feeds.content.dowjones.io/public/rss/mw_topstories", "MarketWatch", "美國"),
     ("https://asia.nikkei.com/rss/feed/nar", "Nikkei Asia", "日本"),
 ]
-# 依序嘗試：3.5 Flash 最強但常忙線 (503)，忙線或額度用完就改用 2.5 Flash / Flash-Lite
-GEMINI_MODELS = ["gemini-3.5-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite"]
+# 依序嘗試：3.5 Flash 最強但常忙線 (503)，忙線或額度用完就改用 2.5 Flash / 3.5 Flash-Lite (2026-12 確認可用)
+GEMINI_MODELS = ["gemini-3.5-flash", "gemini-2.5-flash", "gemini-3.5-flash-lite"]
 
 
 def get_secret(name):

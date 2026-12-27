@@ -90,6 +90,11 @@ def _sahm_note(dataset):
     return f"距離觸發還差 {distance:.2f} 個百分點" if distance > 0 else "🚨 已觸發衰退訊號"
 
 
+def _hy_note(dataset):
+    v = dataset.latest("High_Yield_Spread")
+    return None if v is None else f"FRED 只提供近 3 年，位階是和這 3 年比；絕對值{'低於' if v < 5 else '已超過'} 5% 黃燈"
+
+
 SECTIONS = [
     Section("⚡ 戰術雷達：高頻微觀與籌碼動能", nav="戰術雷達", intro="一週變盤雷達：最快反應資金與情緒的短線指標。", cards=[
         CardSpec("USDTWD_ROC_5D", "台幣 5 日動能 (外資生死線)",
@@ -99,8 +104,8 @@ SECTIONS = [
                  tip("華爾街銀行借錢意願的短期指標。", "數字大於0 (正數) 代表銀行在雨天收傘，體質差的公司借不到錢，股市隨時有連環爆雷風險。"),
                  range="3M", invert_color=True, signed=True, suffix=" 個百分點", ref_lines=[(0, "0")]),
         CardSpec("VIX_Dev_20D", "VIX 距月線乖離 (情緒偏斜)",
-                 tip("短期恐慌與貪婪的極端值。", "大於 +15% 代表市場嚇壞了(通常是短線買點)；小於 -15% 代表大家過度樂觀，準備要被割韭菜了。"),
-                 range="3M", invert_color=True, signed=True, decimals=1, suffix="%", ref_lines=[(15, "+15% 恐慌"), (-15, "-15% 過度樂觀")]),
+                 tip("短期恐慌與貪婪的極端值。", "大於 +15% 代表市場正在恐慌；小於 -15% 代表恐慌快速退去。回測 2017~2026：兩種情況 60 天後標普上漲的機率是 73% 和 81%，平常就有 77%，所以只看情緒，不當買賣訊號。"),
+                 range="3M", invert_color=True, signed=True, decimals=1, suffix="%", ref_lines=[(15, "+15% 恐慌"), (-15, "-15% 恐慌退去")]),
     ]),
     Section("🚰 聯準會真實資金水位 (Net Liquidity)", nav="資金水位", intro="華爾街不看本益比，只看『印鈔機』。美股的漲跌趨勢，高度貼合聯準會與財政部釋放的【淨流動性】。", cards=[
         CardSpec("Total_Assets_T", "聯準會總資產 (QT/QE)",
@@ -115,8 +120,8 @@ SECTIONS = [
     ]),
     Section("🔥 賽道擁擠度與泡沫雷達", nav="半導體擁擠", intro="半導體過熱警報：資金是否過度集中在單一賽道。", cards=[
         CardSpec("SMH_Dev_200D", "半導體 200 日乖離 (散戶 FOMO 指標)",
-                 tip("衡量晶片股是否漲到脫離基本面。", "當乖離率大於 +30%，代表散戶已經陷入 FOMO 瘋狂追高，隨時可能觸發『達康泡沫』等級的殺盤；小於 -15% 才是長線無腦買點。"),
-                 pr_type="G", invert_color=True, signed=True, decimals=1, suffix="%", ref_lines=[(30, "+30% 過熱"), (-15, "-15% 長線買點")]),
+                 tip("衡量晶片股是否漲到脫離基本面。", "當乖離率大於 +30%，代表散戶已經陷入 FOMO 瘋狂追高，回檔風險較高；小於 -15% 代表跌深。回測 2017~2026：跌深 60 天後上漲 79% (平常 72%)，稍微有利，但最差曾再跌 17%。"),
+                 pr_type="G", invert_color=True, signed=True, decimals=1, suffix="%", ref_lines=[(30, "+30% 過熱"), (-15, "-15% 跌深")]),
         CardSpec("SMH_Relative_Strength", "半導體資金虹吸度 (SMH/SPY 相對強度)",
                  tip("衡量半導體是否吸乾了全市場的錢。", "當這個數值急速飆破 +10%，代表全市場的錢像被『黑洞』吸走一樣只炒半導體。這是不健康的單腳跳，通常是大戶準備『獲利了結、資金撤退』的最後警告。"),
                  pr_type="G", invert_color=True, signed=True, decimals=1, suffix="%", ref_lines=[(10, "+10% 單腳跳")]),
@@ -129,7 +134,7 @@ SECTIONS = [
     ]),
     Section("🇹🇼 補充防線：台股風向球", nav="台股風向", cards=[
         CardSpec("TAIEX", "台灣加權指數 (TAIEX)", explain("台股上市公司市值加權。", "G-200PR > 90 代表歷史級過熱。", "台積電權重極高，與費半、台幣匯率高度同步。"), pr_type="G", decimals=0),
-        CardSpec("SOX", "費城半導體 (SOX)", explain("全球半導體霸主集合。", "景氣循環極強，G-200PR < 10 必是歷史大底。", "與台積電連動度 >90%，直接決定台股明天的漲跌生死。"), pr_type="G", decimals=0),
+        CardSpec("SOX", "費城半導體 (SOX)", explain("全球半導體霸主集合。", "景氣循環極強。G-200PR < 10 不是底部保證：回測 2017~2026：60 天後上漲只有 53% (平常 69%)。", "與台積電連動度 >90%，直接決定台股明天的漲跌生死。"), pr_type="G", decimals=0),
         CardSpec("Copper", "銅博士期貨", explain("全球工業金屬之母。", "長線受基建與 AI 需求推動。", "銅價大漲代表實體經濟(拉貨)熱絡；暴跌暗示全球需求萎縮。"), pr_type="G", prefix="$"),
         CardSpec("USDTWD", "美元兌台幣", explain("台幣匯率。", "C-PR > 80 台幣嚴重貶值。", "向上(貶值)代表外資賣台股匯出；向下(升值)代表熱錢湧入買台股。"), invert_color=True),
     ]),
@@ -161,7 +166,7 @@ SECTIONS = [
     ]),
     Section("💣 第二/三道防線：黑天鵝與匯率戰", nav="黑天鵝", cards=[
         CardSpec("VIX", "恐慌指數 (VIX)", explain("選擇權市場避險保費。", ">20 警戒，>30 股災，<13 提防樂極生悲。", "與 SPY 完全反向，C-PR > 95 是極端恐慌的逆勢買點。"), invert_color=True, ref_lines=[(20, "20 警戒"), (30, "30 股災")]),
-        CardSpec("High_Yield_Spread", "垃圾債利差", explain("垃圾債減去無風險美債利息。", ">5% 亮黃燈，>8% 企業連環倒閉。", "飆高代表銀行抽銀根，股市必暴跌，應立刻轉入現金與長債。"), invert_color=True, suffix="%", ref_lines=[(5, "5% 黃燈")]),
+        CardSpec("High_Yield_Spread", "垃圾債利差", explain("垃圾債減去無風險美債利息。", ">5% 亮黃燈，>8% 企業連環倒閉。", "飆高代表銀行抽銀根，股市必暴跌，應立刻轉入現金與長債。"), invert_color=True, suffix="%", ref_lines=[(5, "5% 黃燈")], note=_hy_note),
         CardSpec("DXY", "美元指數 (DXY)", explain("美元對全球貨幣強弱。", ">105 強勢美元警報。", "強美元會吸乾新興市場(台灣)資金引發雙殺；弱美元則有利資金外溢推升亞股。"), invert_color=True, ref_lines=[(105, "105 強勢美元")]),
         CardSpec("DGS30", "30年期美債殖利率", explain("長線通膨與成長預期。", "飆破 4.5% 會引發拋售潮。", "無風險利率太香，大資金會賣股買債，對科技股估值產生毀滅性打擊。"), invert_color=True, suffix="%", ref_lines=[(4.5, "4.5%")]),
     ]),
@@ -174,7 +179,7 @@ SECTIONS = [
     Section("🏦 第五道防線：聯準會底層水箱", nav="Fed 水箱", cards=[
         CardSpec("Reserves_T", "銀行準備金", explain("聯準會放在銀行的閒錢。", "低於 3 兆美元代表活水枯竭。", "錢越多股市越漲；下滑趨勢確立時，美股將面臨估值下修壓力。"), suffix=" 兆", is_macro=True, ref_lines=[(3, "3 兆")]),
         CardSpec("RRP_T", "ON RRP 備用金", explain("停泊在聯準會的超額現金。", "歸零即失去流動性保護傘。", "減少代表錢被拿去買美債了；若數字見底，股市震盪將變得極度劇烈。"), suffix=" 兆", decimals=3, change="abs"),
-        CardSpec("Liquidity_Spread", "短期資金吃緊度", explain("SOFR 減去 基準利率。", "翻正(>0)即爆發資金荒。", "代表華爾街連借錢過夜都有困難，隨時可能爆發如 2019 年 9 月附買回市場的資金荒。"), invert_color=True, signed=True, suffix="%", ref_lines=[(0, "0 資金荒")]),
+        CardSpec("Liquidity_Spread", "短期資金吃緊度", explain("SOFR 減去 基準利率。", "翻正 (>0) 代表隔夜資金偏緊，持續擴大才需要警戒。", "極端時會像 2019 年 9 月附買回市場那樣缺錢。但回測 2017~2026：翻正後 60 天標普上漲 76%，和平常 77% 差不多。"), invert_color=True, signed=True, suffix="%", ref_lines=[(0, "0 偏緊")]),
         CardSpec("Yield_Curve", "長短債利差", explain("10年期 減 2年期國債利率。", "常態為正，倒掛(負數)是警報。", "真正恐怖的是「解除倒掛、由負翻正」的那一刻，通常宣告實質大股災到來。"), range="3Y", signed=True, suffix="%", invert_pr=True, ref_lines=[(0, "0 倒掛線")]),
     ]),
     Section("🏭 終極防線：實體經濟衰退雷達", nav="衰退雷達", cards=[

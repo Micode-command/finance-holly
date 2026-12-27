@@ -108,11 +108,4 @@ def pr_matrix(df):
     if "Semi_Relative_Strength_RawDev" in df.columns and (v := cycle_pr(df["Semi_Relative_Strength_RawDev"])) is not None:
         pr["Semi_Relative_Strength_PR"] = v
 
-    # 台股 5 日 VIX 隱含區間：用 VIX 換算 5 日波動，再依半導體相對強度調整 beta
-    if "TAIEX" in df.columns and "VIX" in df.columns:
-        taiex, vix = _latest(df, "TAIEX"), _latest(df, "VIX")
-        move = (vix / 100) * (5 / 252) ** 0.5
-        beta = 1.3 + (pr.get("Semi_Relative_Strength_PR", 50) - 50) / 100
-        pr["Forecast_5D_TAIEX_High"] = taiex * (1 + move * beta)
-        pr["Forecast_5D_TAIEX_Low"] = taiex * (1 - move * beta)
     return pr

@@ -149,6 +149,7 @@ export interface Dashboard {
   asOf: string;
   missingFred: string[];
   missingTw: string[];
+  stale: { id: string; label: string; lastDate: string; days: number }[];
   aiEnabled: boolean;
   verdict: Verdict;
   vitals: Vital[];

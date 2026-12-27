@@ -51,8 +51,6 @@ def build_data_summary(df, pr, headlines, context=None):
         f"- 信用利差動態(5日變化): {_latest(df, 'HY_Spread_Chg_5D'):+.2f} 個百分點 (正=信用收緊，利空)",
         f"- 選擇權情緒(VIX距月線乖離): {_latest(df, 'VIX_Dev_20D'):+.2f}% (正=恐慌升溫)",
     ]
-    if "Forecast_5D_TAIEX_Low" in pr:
-        lines.append(f"- 台股加權 5 日 VIX 隱含區間: {pr['Forecast_5D_TAIEX_Low']:,.0f} ~ {pr['Forecast_5D_TAIEX_High']:,.0f}")
     if context:
         v = context.get("verdict") or {}
         if v:
@@ -115,12 +113,15 @@ def generate_ai_summary(df, api_key, context=None, news=()):
     return {**result, **ai_json, **{k: result[k] for k in PROB_KEYS}, "sources": sources, "model": model}
 
 
+AI_TIMEOUT_MS = 45_000      # 忙線時可能好幾分鐘沒回應；超過就換下一個模型
+
+
 def ask_gemini_json(prompt, api_key, temperature=0.1):
     """呼叫 Gemini 並要求回傳 JSON 物件；強的模型忙線 / 額度用完時自動改用下一個。
     成功回傳 (dict, 模型名稱)，全部失敗則丟出 RuntimeError。"""
     # client 必須用變數持有：若寫成 genai.Client(...).models.generate_content(...)，
     # client 會在請求送出前被回收並關閉連線 ("client has been closed")
-    client = genai.Client(api_key=api_key)
+    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=AI_TIMEOUT_MS))
     errors = []
     for model in GEMINI_MODELS:
         if not budget.gemini.take():

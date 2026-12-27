@@ -7,7 +7,8 @@ import pandas as pd
 from holly.accuracy import scorecard
 from holly.catalog import CARD_TERMS, SECTIONS
 from holly.commentary import macro_commentary
-from holly.indicators import cycle_pr, growth_pr
+from holly.freshness import stale_sources
+from holly.indicators import cycle_pr, growth_pr, value_ago
 from holly.news import market_moving_news
 from holly.scores import market_scores
 from holly.data import MARKET_ERRORS
@@ -66,7 +67,11 @@ def _changes(dataset, series, spec):
         releases = dataset.release_points(spec.column)
         if len(releases) >= 2:
             out.append({"label": "上次公布", "value": _num(_change(latest, releases.iloc[-2], spec.change_mode))})
-    for label, days in (MACRO_CHANGES if spec.is_macro else DAILY_CHANGES):
+        for label, days in MACRO_CHANGES:
+            if (previous := value_ago(releases, days)) is not None:
+                out.append({"label": label, "value": _num(_change(latest, previous, spec.change_mode))})
+        return out
+    for label, days in DAILY_CHANGES:
         target = end - pd.Timedelta(days=days)
         if target >= series.index[0]:
             out.append({"label": label, "value": _num(_change(latest, series.asof(target), spec.change_mode))})
@@ -112,7 +117,8 @@ def dashboard_payload(dataset, news_items=()):
     df = dataset.df
     scores = market_scores(df)
     bf = bottom_fishing_signals(df)
-    verdict = market_verdict(df, scores, bf)
+    heat = volatility_heat(dataset.taiex_days())
+    verdict = market_verdict(df, scores, bf, heat)
     return {
         "asOf": _date(df.index[-1]),
         "missingFred": dataset.missing_fred,
@@ -120,8 +126,9 @@ def dashboard_payload(dataset, news_items=()):
         "dataErrors": {**dict(LAST_ERRORS), **{f"yahoo:{k}": v for k, v in MARKET_ERRORS.items()}},
         "verdict": asdict(verdict),
         "vitals": [{**v, "value": _num(v["value"]), "change": _num(v["change"])} for v in vitals(dataset)],
-        "regime": regime_probabilities(df),
-        "volatilityHeat": volatility_heat(df),
+        "regime": regime_probabilities(dataset.taiex_days()),
+        "volatilityHeat": heat,
+        "stale": stale_sources(dataset.obs_dates),
         "news": market_moving_news(list(news_items)),
         "macro": macro_commentary(dataset),
         "scores": asdict(scores) if scores else None,

@@ -2,7 +2,7 @@
 
 每個主題回傳 0~1 則評語 (數據不足就略過)；前端每次開啟隨機挑幾則顯示。
 """
-import pandas as pd
+from .indicators import value_ago
 
 
 # 單位提醒：程式內金額以「十億美元 (B)」計算；中文的「億」= 0.1B，所以中文要 ×10
@@ -25,9 +25,7 @@ def _usd_b(b):
     return f"${b:.1f}B" if abs(b) < 10 else f"${b:,.0f}B"
 
 
-def _ago(s, days):
-    target = s.index[-1] - pd.Timedelta(days=days)
-    return None if target < s.index[0] else float(s.asof(target))
+_ago = value_ago
 
 
 def balance_sheet(ds):
@@ -122,11 +120,12 @@ def reserves(ds):
     if s is None:
         return None
     now = float(s.iloc[-1]) / 1e6
-    metric = {"label": "銀行準備金", "value": f"{now:.2f}T", "change": None}
+    digits = 3 if abs(now - 3) < 0.05 else 2      # 貼近 3 兆時多一位，避免寫「3.00 兆，跌破 3 兆」
+    metric = {"label": "銀行準備金", "value": f"{now:.{digits}f}T", "change": None}
     if now < 3.0:
         return _note("準備金偏緊", "bad",
-                     f"銀行準備金 {now:.2f} 兆美元，已跌破 3 兆的「充裕」門檻。準備金不足時，銀行放款與附買回市場容易出現 2019 年式的資金緊繃。",
-                     f"Bank reserves are ${now:.2f}T, below the ~$3T 'ample' threshold. Scarce reserves raise the risk of 2019-style repo-market stress.", metric)
+                     f"銀行準備金 {now:.{digits}f} 兆美元，低於 3 兆的「充裕」門檻。準備金不足時，銀行放款與附買回市場容易出現 2019 年式的資金緊繃。",
+                     f"Bank reserves are ${now:.{digits}f}T, below the ~$3T 'ample' threshold. Scarce reserves raise the risk of 2019-style repo-market stress.", metric)
     return _note("準備金充裕", "good",
                  f"銀行準備金 {now:.2f} 兆美元，仍在充裕區間，銀行體系的資金鋪底足夠，系統性資金荒的機率低。",
                  f"Bank reserves stand at ${now:.2f}T, still in the 'ample' regime — low risk of a systemic funding squeeze.", metric)
@@ -146,6 +145,10 @@ def real_rate(ds):
         return _note("負實質利率", "good",
                      f"實質利率約 {real:+.2f}%，現金與債券的實質報酬為負，資金被迫流向股票、黃金等風險資產。",
                      f"Real rates are negative (~{real:+.2f}%). With cash and bonds losing to inflation, money is pushed toward equities and gold.", metric)
+    if dgs10 > 4.5:
+        return _note("名目利率偏高", "bad",
+                     f"10 年美債 {dgs10:.2f}% 偏高，會壓抑股票估值；扣掉 CPI 後的實質利率約 {real:+.2f}%，是因為通膨也高，不代表資金便宜。",
+                     f"The 10-year yield is high at {dgs10:.2f}%, a headwind for valuations. The real rate is only {real:+.2f}% because inflation is elevated too, not because money is cheap.", metric)
     return _note("實質利率中性", "neutral",
                  f"10 年實質利率約 {real:+.2f}%，接近中性水準，利率對股市估值的壓力不大也不小。",
                  f"The 10-year real rate is around {real:+.2f}%, near neutral — neither a strong headwind nor a tailwind for valuations.", metric)

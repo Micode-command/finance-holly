@@ -120,8 +120,10 @@ ACTIONS = {
 LABELS = {"offensive": "加碼", "neutral": "維持", "defensive": "減碼"}
 
 
-def _headline(stance, risk):
-    stormy = risk >= 65
+STORMY_RISK, STORMY_HEAT = 65, 1.5      # 風險溫度，或近一個月波動是常態的幾倍
+
+
+def _headline(stance, stormy):
     return {
         ("offensive", True): "市場動盪，但 3 個月勝率偏高",
         ("offensive", False): "風險平穩，3 個月勝率偏高",
@@ -132,11 +134,13 @@ def _headline(stance, risk):
     }[(stance, stormy)]
 
 
-def market_verdict(df, scores, bottom_fishing=None):
+def market_verdict(df, scores, bottom_fishing=None, heat=None):
     """依「3 個月機會分數」決定加碼 / 維持 / 減碼，「風險溫度」決定口吻與節奏。"""
     drivers = collect_drivers(df)
     opp = scores.opportunity if scores else 50
     risk = scores.risk if scores else 50
+
+    stormy = risk >= STORMY_RISK or (heat is not None and heat >= STORMY_HEAT)
 
     if opp >= 55:
         stance = "offensive"
@@ -156,10 +160,10 @@ def market_verdict(df, scores, bottom_fishing=None):
     drivers.sort(key=lambda x: x.tone != lead)
 
     odds = scores.odds if scores else None
-    odds_txt = f"，歷史上類似分數 3 個月後上漲機率約 {odds['upProb']}%" if odds else ""
+    odds_txt = f"，歷史上類似分數 3 個月後上漲機率約 {odds['upProb']}% (平常 {odds['baseUpProb']}%)" if odds else ""
     one_liner = (f"今日台股建議{LABELS[stance]}：3 個月機會分數 {opp}、風險溫度 {risk}{odds_txt}"
                  f" —— {actions[0]}。")
-    return Verdict(stance, LABELS[stance], _headline(stance, risk), actions, [asdict(x) for x in drivers], one_liner)
+    return Verdict(stance, LABELS[stance], _headline(stance, stormy), actions, [asdict(x) for x in drivers], one_liner)
 
 
 VITALS = [

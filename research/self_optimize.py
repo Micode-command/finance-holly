@@ -237,6 +237,13 @@ td,th{{border-bottom:1px solid #dde3ea;padding:5px 8px;text-align:right}}td:firs
 </body></html>"""
 
 
+def refresh_snapshots():
+    """更新網站要用的備份資料 (外銷訂單、雷達營收與本益比)。失敗只提醒，不影響回測。"""
+    for script in ("update_export_orders.py", "update_radar_history.py"):
+        r = subprocess.run([sys.executable, str(ROOT / "scripts" / script)], capture_output=True, text=True)
+        print((r.stdout.strip().splitlines() or [""])[-1] if r.returncode == 0 else f"⚠️ {script} 失敗：{r.stderr.strip()[-200:]}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-fetch", action="store_true", help="用上次抓的資料")
@@ -247,6 +254,7 @@ def main():
     if a.no_fetch and cache.exists():
         raw = pickle.loads(cache.read_bytes())
     else:
+        refresh_snapshots()
         raw = data.load_raw()
         cache.write_bytes(pickle.dumps(raw))
     df = build_dataset(raw).df

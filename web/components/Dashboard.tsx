@@ -49,6 +49,12 @@ export default async function Dashboard() {
           </p>
         )}
 
+        {data.stale.length > 0 && (
+          <p className="rounded-lg border border-alert/50 bg-alert/10 px-4 py-3 text-sm">
+            ⚠️ 這些數據太久沒更新，看的時候要打折：{data.stale.map((s) => `${s.label} (停在 ${s.lastDate})`).join("、")}
+          </p>
+        )}
+
         {data.accuracy && data.scores && (
           <div id="accuracy" className="scroll-mt-20">
             <AccuracyPanel accuracy={data.accuracy} today={data.scores.opportunity} />

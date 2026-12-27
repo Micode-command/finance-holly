@@ -22,7 +22,7 @@ def test_regime_probabilities_sum_to_100(raw):
     assert abs(sum(probs.values()) - 100) < 0.2
 
 
-def test_pr_matrix_includes_taiex_forecast(raw):
+def test_pr_matrix_has_no_untested_forecast(raw):
+    # VIX 換算的台股 5 日區間，2026 年底近 60 天只蓋住 40%，已移除，不可再加回來給 AI
     pr = pr_matrix(build_dataset(raw).df)
-    assert pr["Forecast_5D_TAIEX_Low"] < pr["Forecast_5D_TAIEX_High"]
-    assert "Buffett_PR" in pr
+    assert pr and not any(k.startswith("Forecast_5D") for k in pr)
